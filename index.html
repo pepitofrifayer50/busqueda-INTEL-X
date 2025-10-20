@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Búsqueda de usuarios - INTEL X</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+      :root { --accent: #0d6efd; }
+      body {
+        background: linear-gradient(180deg,#f8fafc,#eef2ff);
+        min-height: 100vh;
+      }
+      .small-muted { font-size: .85rem; color: #6c757d; }
+      pre.json-output {
+        background: #0b1220;
+        color: #e6eef8;
+        padding: 1rem;
+        border-radius: .5rem;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      textarea.plain-lines {
+        width: 100%;
+        height: 160px;
+        padding: .75rem;
+        border-radius: .5rem;
+        border: 1px solid #dee2e6;
+        background: #fff;
+        resize: vertical;
+      }
+      .modal-body .file-item {
+        border: 1px solid #dee2e6;
+        border-radius: .5rem;
+        padding: .75rem;
+        margin-bottom: .5rem;
+        background-color: #f8f9fa;
+      }
+      .file-item .btn { margin-top: .25rem; }
+    </style>
+  </head>
+  <body>
+    <div class="container py-5">
+      <div class="row justify-content-center">
+        <div class="col-lg-9">
+          <div class="card shadow-sm">
+            <div class="card-body px-4 py-4">
+              <div class="d-flex align-items-start gap-3">
+                <div class="flex-grow-1">
+                  <h3 class="mb-1">Búsqueda de usuarios por INTEL X</h3>
+                  <p class="small-muted mb-2">
+                    Introduce el dominio (sin <code>https://</code>), ejemplo: <strong>example.com</strong> o <strong>www.example.com</strong>.
+                  </p>
+                </div>
+                <div><span class="badge bg-primary">INTEL X 😈</span></div>
+              </div>
+
+              <form id="searchForm" class="row g-2 align-items-center mt-3">
+                <div class="col-md-8">
+                  <div class="input-group">
+                    <span class="input-group-text">Dominio</span>
+                    <input id="urlInput" class="form-control" type="text" placeholder="Ingrese el dominio" required>
+                  </div>
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                  <button id="searchBtn" class="btn btn-primary w-100" type="submit">
+                    <span id="btnText">Buscar</span>
+                    <span id="btnSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                  </button>
+                </div>
+              </form>
+
+              <div id="alerts" class="mt-3"></div>
+
+              <div id="resultsArea" class="mt-4">
+                <div id="rawSection" class="mt-4 d-none">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0">Respuesta JSON / Texto</h6>
+                    <div>
+                      <button id="copyJson" class="btn btn-outline-secondary btn-sm me-2">Copiar JSON</button>
+                      <a id="downloadJson" class="btn btn-outline-secondary btn-sm" href="#" download="milanesa-response.json">Descargar JSON</a>
+                    </div>
+                  </div>
+                  <pre id="rawJson" class="json-output" style="max-height:360px;">{ "placeholder": true }</pre>
+                </div>
+
+                <div id="plainSection" class="mt-4 d-none">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0">Archivos disponibles (.txt)</h6>
+                    <div>
+                      <button id="openModalDownloads" class="btn btn-outline-primary btn-sm">Ver / Descargar .txt</button>
+                      <a id="downloadPlainAll" class="btn btn-outline-secondary btn-sm ms-2" href="#" download="">Descargar todo (.txt)</a>
+                    </div>
+                  </div>
+                  <textarea id="plainLines" class="plain-lines" readonly placeholder="Aquí aparecerá el contenido..."></textarea>
+                  <div class="form-text mt-2">
+                    Cada archivo contendrá hasta <strong>500</strong> líneas.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal fade" id="downloadModal" tabindex="-1">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Descargar archivos .txt</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div id="modalFilesList"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const milanesaBase = 'https://api.milanesa.dev/v1/cloud/search?url=';
+      const WRAP_PROXY = 'https://api.allorigins.win/raw?url=';
+      const CHUNK_SIZE = 500;
+
+      const form = document.getElementById('searchForm');
+      const urlInput = document.getElementById('urlInput');
+      const alerts = document.getElementById('alerts');
+      const btnSpinner = document.getElementById('btnSpinner');
+      const btnText = document.getElementById('btnText');
+      const rawSection = document.getElementById('rawSection');
+      const rawJson = document.getElementById('rawJson');
+      const copyJson = document.getElementById('copyJson');
+      const downloadJson = document.getElementById('downloadJson');
+      const plainSection = document.getElementById('plainSection');
+      const plainLines = document.getElementById('plainLines');
+      const openModalBtn = document.getElementById('openModalDownloads');
+      const modalFilesList = document.getElementById('modalFilesList');
+      const downloadPlainAll = document.getElementById('downloadPlainAll');
+
+      function showAlert(msg, type='danger', t=5000){
+        alerts.innerHTML = `<div class="alert alert-${type} alert-dismissible fade show">${msg}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+        if(t) setTimeout(()=>alerts.innerHTML='', t);
+      }
+
+      function setLoading(loading){
+        btnSpinner.classList.toggle('d-none', !loading);
+        btnText.textContent = loading ? 'Procesando...' : 'Buscar';
+      }
+
+      function splitChunks(lines){
+        const chunks = [];
+        for(let i=0;i<lines.length;i+=CHUNK_SIZE)
+          chunks.push(lines.slice(i,i+CHUNK_SIZE));
+        return chunks;
+      }
+
+      function prepareDownloads(lines, domain){
+        modalFilesList.innerHTML = '';
+        const chunks = splitChunks(lines);
+        chunks.forEach((chunk, i)=>{
+          const blob = new Blob([chunk.join('\n')], {type:'text/plain'});
+          const url = URL.createObjectURL(blob);
+          const fileName = `USUARIOS_${sanitize(domain)}_part${i+1}.txt`;
+
+          const div = document.createElement('div');
+          div.className = 'file-item';
+          div.innerHTML = `
+            <strong>Archivo ${i+1}</strong> — ${chunk.length} líneas<br>
+            <div class="mt-1">
+              <a href="${url}" download="${fileName}" class="btn btn-sm btn-outline-primary me-2">Descargar ${fileName}</a>
+              <button class="btn btn-sm btn-outline-secondary" data-lines="${i}">Copiar contenido</button>
+            </div>`;
+          modalFilesList.appendChild(div);
+
+          // evento copiar
+          div.querySelector('button').addEventListener('click', async()=>{
+            await navigator.clipboard.writeText(chunk.join('\n'));
+            showAlert('Contenido copiado del archivo '+(i+1), 'success', 2000);
+          });
+        });
+      }
+
+      function sanitize(s){ return s.replace(/[^a-z0-9\.\-_]/gi,'_'); }
+
+      form.addEventListener('submit', async e=>{
+        e.preventDefault();
+        alerts.innerHTML='';
+        rawSection.classList.add('d-none');
+        plainSection.classList.add('d-none');
+        modalFilesList.innerHTML='';
+        setLoading(true);
+
+        const original = urlInput.value.trim();
+        if(!original){ showAlert('Ingrese un dominio válido','warning'); setLoading(false); return; }
+
+        const normalized = original.startsWith('http') ? original : 'https://' + original;
+        const apiURL = WRAP_PROXY + encodeURIComponent(milanesaBase + encodeURIComponent(normalized));
+
+        try{
+          const res = await fetch(apiURL);
+          if(!res.ok) throw new Error('HTTP '+res.status);
+          const text = await res.text();
+
+          rawJson.textContent = text;
+          rawSection.classList.remove('d-none');
+          downloadJson.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
+          downloadJson.download = `USUARIOS_${sanitize(original)}.json`;
+
+          const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+          plainLines.value = lines.join('\n');
+          plainSection.classList.remove('d-none');
+
+          prepareDownloads(lines, original);
+
+          const blobAll = new Blob([lines.join('\n')],{type:'text/plain'});
+          downloadPlainAll.href = URL.createObjectURL(blobAll);
+          downloadPlainAll.download = `USUARIOS_${sanitize(original)}_ALL.txt`;
+
+        } catch(err){
+          showAlert('Error: '+err.message,'danger',7000);
+        } finally{
+          setLoading(false);
+        }
+      });
+
+      copyJson.addEventListener('click', async()=>{
+        await navigator.clipboard.writeText(rawJson.textContent);
+        showAlert('JSON copiado','success',2000);
+      });
+
+      openModalBtn.addEventListener('click', ()=>{
+        const modal = new bootstrap.Modal(document.getElementById('downloadModal'));
+        modal.show();
+      });
+    </script>
+  </body>
+</html>
